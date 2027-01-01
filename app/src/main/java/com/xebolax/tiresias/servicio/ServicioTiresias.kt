@@ -307,6 +307,7 @@ class ServicioTiresias : AccessibilityService() {
 		ventanas = vent
 		val l = Lector(this, v, s, vibracion)
 		l.hayVentanaPropia = { vent.hayAbierta }
+		l.hayCampoPropio = { vent.hayCampoAbierto }
 		lector = l
 		val ej = Ejecutor(l, vent) { suspendido -> configurar(suspendido) }
 		ejecutor = ej
