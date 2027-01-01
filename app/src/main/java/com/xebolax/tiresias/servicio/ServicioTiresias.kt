@@ -111,7 +111,8 @@ class ServicioTiresias : AccessibilityService() {
 			// El nivel cada cierto tiempo o cada tanto por ciento y la batería baja no dependen de los avisos del cargador
 			if (i?.action == Intent.ACTION_BATTERY_CHANGED) avisosBateria?.alCambiar(i, isInitialStickyBroadcast)
 			if (!l.ajustes.avisosCargador) return
-			val nivel = (i ?: registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))?.let { b ->
+			// Los avisos de enchufar y desenchufar no traen el nivel (se decía «Batería al -1 %»): se lee del último estado
+			val nivel = (i?.takeIf { it.action == Intent.ACTION_BATTERY_CHANGED } ?: registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)))?.let { b ->
 				val n = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
 				val m = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
 				if (n >= 0 && m > 0) n * 100 / m else -1
