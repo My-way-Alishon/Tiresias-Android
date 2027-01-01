@@ -56,6 +56,23 @@ class SegmentosTest {
 	}
 
 	@Test
+	fun textoAnteriorSiElCursorLlegaAntes() {
+		fun dicho(guardado: String?, porCursor: Boolean, antes: String?, aviso: String?, despues: String) =
+			Edicion.cambio(Edicion.anterior(guardado, porCursor, antes, aviso, despues), despues)
+		// Lo normal: lo guardado, aunque la app mande mal el suyo
+		assertEquals(CambioTexto.Escrito("a"), dicho("hol", false, null, "xx", "hola"))
+		// Campo nuevo o sin nodo (escondido por la app): lo que manda la app
+		assertEquals(CambioTexto.Escrito("5"), dicho(null, false, null, "1", "15"))
+		assertEquals(CambioTexto.Escrito("1"), dicho(null, false, null, null, "1"))
+		// El aviso del cursor llegó antes, ya con la letra
+		assertEquals(CambioTexto.Escrito("a"), dicho("hola", true, "hol", null, "hola"))
+		assertEquals(CambioTexto.Escrito("a"), dicho("hola", true, null, "hol", "hola"))
+		assertEquals(CambioTexto.Borrado("a"), dicho("hol", true, "hola", "hola", "hol"))
+		// El mismo aviso de texto dos veces: una sola vez
+		assertEquals(CambioTexto.SinCambios, dicho("hola", false, null, "hol", "hola"))
+	}
+
+	@Test
 	fun filtroRepetidos() {
 		val f = FiltroRepetidos(ventanaMs = 700, maximoPorSegundo = 3)
 		assertTrue(f.pasa("a", "Hola", 0))

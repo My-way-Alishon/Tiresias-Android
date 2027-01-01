@@ -40,11 +40,17 @@ class EdicionTexto(private val lector: Lector) {
 	private var textoAnterior = ""
 	private var nodoAnterior: AccessibilityNodeInfo? = null
 	private var seleccionAnterior = -1
+	/** Si lo guardado en [textoAnterior] llegó con un aviso del cursor, y el texto que había antes de él (null: no se sabe). */
+	private var guardadoPorCursor = false
+	private var antesDelCursor: String? = null
 
 	fun alCambiarTexto(e: AccessibilityEvent) {
 		val nodo = e.source
-		val antes = if (nodo != null && nodo == nodoAnterior) textoAnterior else e.beforeText?.toString().orEmpty()
 		val despues = e.text.joinToString("") { it.toString() }
+		val mismo = nodo != null && nodo == nodoAnterior
+		val antes = Edicion.anterior(textoAnterior.takeIf { mismo }, guardadoPorCursor, antesDelCursor, e.beforeText?.toString(), despues)
+		guardadoPorCursor = false
+		antesDelCursor = null
 		nodoAnterior = nodo
 		textoAnterior = despues
 		ultimoCambio = SystemClock.uptimeMillis()
@@ -92,6 +98,14 @@ class EdicionTexto(private val lector: Lector) {
 		val inicio = e.fromIndex
 		val fin = e.toIndex
 		val anterior = if (nodo == nodoAnterior) seleccionAnterior else -1
+		// Si el texto ya es otro, el aviso de lo escrito viene detrás: se apunta el de antes para poder decirlo
+		if (nodo != nodoAnterior) {
+			guardadoPorCursor = true
+			antesDelCursor = null
+		} else if (texto != textoAnterior) {
+			if (!guardadoPorCursor || antesDelCursor == null) antesDelCursor = textoAnterior
+			guardadoPorCursor = true
+		}
 		nodoAnterior = nodo
 		textoAnterior = texto
 		seleccionAnterior = fin

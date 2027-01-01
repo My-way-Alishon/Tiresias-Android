@@ -504,6 +504,21 @@ class ServicioTiresias : AccessibilityService() {
 	}
 	private val principal = android.os.Handler(android.os.Looper.getMainLooper())
 
+	/** Si ahora se recorre también lo que la app de delante esconde a los lectores. */
+	@Volatile private var viendoEscondido = false
+
+	private fun quiereVerEscondido(): Boolean = runCatching { lector?.perfiles?.verEscondido(paqueteActual) }.getOrNull() == true
+
+	/** Al cambiar de app, o su perfil: se pide a Android lo que esconde, o se deja de pedir, y se olvida lo ya mirado. */
+	private fun revisarEscondido() {
+		if (suspendidoAhora || quiereVerEscondido() == viendoEscondido) return
+		principal.post {
+			if (suspendidoAhora || quiereVerEscondido() == viendoEscondido) return@post
+			configurar(false)
+			lector?.let { l -> l.manejador.post { l.olvidarCaches() } }
+		}
+	}
+
 	/** Pone la configuración del servicio. Suspendido: sin exploración táctil ni gestos (solo las teclas de volumen). */
 	private fun configurar(suspendido: Boolean) {
 		suspendidoAhora = suspendido
@@ -528,6 +543,11 @@ class ServicioTiresias : AccessibilityService() {
 			}
 			if (Build.VERSION.SDK_INT >= 31) banderas = banderas or AccessibilityServiceInfo.FLAG_REQUEST_2_FINGER_PASSTHROUGH
 		}
+		// Lo que la app de delante marca como no importante para la accesibilidad, si su perfil lo pide: sin esto, Android
+		// ni da esos elementos ni avisa de lo que se escribe en ellos
+		val escondido = quiereVerEscondido()
+		if (escondido) banderas = banderas or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+		viendoEscondido = escondido
 		info.flags = banderas
 		info.eventTypes = if (suspendido) AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED else AccessibilityEvent.TYPES_ALL_MASK
 		info.notificationTimeout = 0
@@ -603,6 +623,7 @@ class ServicioTiresias : AccessibilityService() {
 				}
 			}
 		}
+		if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) revisarEscondido()
 		l.alEvento(e)
 	}
 
