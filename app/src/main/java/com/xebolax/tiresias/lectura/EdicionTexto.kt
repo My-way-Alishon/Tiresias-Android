@@ -58,15 +58,15 @@ class EdicionTexto(private val lector: Lector) {
 		// Un teclado que habla solo (un teclado braille con voz): su eco basta, Tiresias no lo repite (Backtalk 310)
 		if (tecladoHablaSolo()) return
 		val eco = lector.perfiles.ecoTeclado() ?: lector.ajustes.ecoTeclado
+		if (contrasena) {
+			alEscribirContrasena(Edicion.cambioContrasena(antes, despues, e.fromIndex), nodo, despues.length, eco)
+			return
+		}
 		when (val c = Edicion.cambio(antes, despues)) {
 			is CambioTexto.Escrito -> {
 				if (eco == "nada") return
 				val t = c.texto
 				lector.sonidos.tocar(Sonido.TECLA)
-				if (contrasena && !mostrarContrasenas()) {
-					if (eco != "palabras") lector.decir(lector.textos.getString(R.string.edicion_punto), Modo.INTERRUMPIR, Tipo.ESCRITURA)
-					return
-				}
 				// Lo pegado o lo dictado (varios caracteres) se dice entero
 				if (t.length > 1) {
 					lector.decir(t, Modo.INTERRUMPIR, Tipo.ESCRITURA)
@@ -82,15 +82,58 @@ class EdicionTexto(private val lector: Lector) {
 			}
 			is CambioTexto.Borrado -> {
 				lector.sonidos.tocar(Sonido.TECLA)
-				val borrado = if (contrasena && !mostrarContrasenas()) lector.textos.getString(R.string.edicion_punto) else c.texto
-				val dicho = if (borrado.length == 1) lector.edicionCaracter(borrado) else borrado
+				val dicho = if (c.texto.length == 1) lector.edicionCaracter(c.texto) else c.texto
 				lector.decir(lector.textos.getString(R.string.edicion_borrado, dicho), Modo.INTERRUMPIR, Tipo.ESCRITURA)
 			}
 			// Una autocorrección o una palabra sugerida: como lo escrito, nada con el eco apagado
-			is CambioTexto.Sustituido -> if (!contrasena && eco != "nada") lector.decir(c.despues, Modo.INTERRUMPIR, Tipo.ESCRITURA)
+			is CambioTexto.Sustituido -> if (eco != "nada") lector.decir(c.despues, Modo.INTERRUMPIR, Tipo.ESCRITURA)
 			CambioTexto.SinCambios -> Unit
 		}
 	}
+
+	/** Cuántas veces se ha escrito en una contraseña (para no decir tarde una letra que ya no es la última). */
+	private var turnoContrasena = 0
+
+	/**
+	 * Lo escrito o borrado en una contraseña: la letra si se puede decir (el sistema enseña las contraseñas al escribir,
+	 * o lo pide Ajustes, Lectura) y el campo la da; si no, «punto», en todas y no solo en la primera. El «punto» va detrás
+	 * del nombre de la tecla que se está diciendo, sin cortarlo.
+	 */
+	private fun alEscribirContrasena(c: CambioTexto, nodo: AccessibilityNodeInfo?, largo: Int, eco: String) {
+		val punto = lector.textos.getString(R.string.edicion_punto)
+		when (c) {
+			is CambioTexto.Escrito -> {
+				if (eco == "nada") return
+				lector.sonidos.tocar(Sonido.TECLA)
+				if (eco == "palabras") return
+				val turno = ++turnoContrasena
+				if (!mostrarContrasenas() && !lector.ajustes.decirContrasenas) {
+					lector.decir(punto, Modo.ENCOLAR, Tipo.ESCRITURA)
+					return
+				}
+				if (!Edicion.tapado(c.texto)) {
+					decirDeContrasena(c.texto)
+					return
+				}
+				// El aviso llegó con la letra ya tapada: se mira un momento después, por si el campo la está enseñando
+				lector.manejador.postDelayed({
+					if (turno != turnoContrasena) return@postDelayed
+					val vista = nodo?.takeIf { runCatching { it.refresh() }.getOrDefault(false) }?.text?.toString()?.takeIf { it.length == largo }
+						?.let { Edicion.cambioContrasena("•".repeat(largo - c.texto.length), it, largo - c.texto.length) as? CambioTexto.Escrito }?.texto
+					if (vista != null && !Edicion.tapado(vista)) decirDeContrasena(vista) else lector.decir(punto, Modo.ENCOLAR, Tipo.ESCRITURA)
+				}, MIRAR_CONTRASENA_MS)
+			}
+			is CambioTexto.Borrado -> {
+				turnoContrasena++
+				lector.sonidos.tocar(Sonido.TECLA)
+				lector.decir(lector.textos.getString(R.string.edicion_borrado, punto), Modo.INTERRUMPIR, Tipo.ESCRITURA)
+			}
+			else -> Unit
+		}
+	}
+
+	private fun decirDeContrasena(t: String) =
+		lector.voz.decir(Enunciado(t, Modo.INTERRUMPIR, Tipo.ESCRITURA, deletrear = true, tono = tonoMayuscula(t)))
 
 	fun alCambiarSeleccion(e: AccessibilityEvent) {
 		val nodo = e.source ?: return
@@ -453,6 +496,8 @@ class EdicionTexto(private val lector: Lector) {
 		/** Cuántas cosas copiadas se recuerdan. */
 		private const val MAXIMO_COPIADO = 20
 		private const val MAXIMO_FAVORITOS = 50
+		/** Lo que se espera a que un campo de contraseña enseñe la letra recién escrita. */
+		private const val MIRAR_CONTRASENA_MS = 70L
 	}
 
 	fun leerPortapapeles() {

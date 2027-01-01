@@ -175,6 +175,28 @@ object Edicion {
 		else -> guardado
 	}
 
+	/** Con lo que los campos tapan lo escrito en una contraseña. */
+	private val TAPADOS = setOf('•', '●', '∙', '·', '⦁', '*', '\u2981')
+
+	/** Si [texto] está tapado entero (no se sabe qué es). */
+	fun tapado(texto: String): Boolean = texto.isEmpty() || texto.all { it in TAPADOS }
+
+	/**
+	 * Lo mismo en una contraseña. El campo enseña un momento lo último escrito y lo tapa al escribir lo siguiente («1»,
+	 * «•2», «••3»): comparando las letras parecía que se cambiaba una por otra y no se decía nada desde la segunda (el
+	 * PIN que piden las apps en un Samsung). Por eso aquí solo cuenta cuántas hay. Lo escrito sale tal como lo da el
+	 * campo: la letra, si la enseña, o lo que la tapa. [desde] es donde la app dice que se ha escrito.
+	 */
+	fun cambioContrasena(antes: String, despues: String, desde: Int): CambioTexto {
+		val n = despues.length - antes.length
+		if (n == 0) return CambioTexto.SinCambios
+		if (n < 0) return CambioTexto.Borrado("•".repeat(-n))
+		val aLaVista = despues.filterNot { it in TAPADOS }
+		if (aLaVista.length == n) return CambioTexto.Escrito(aLaVista)
+		val a = if (desde in 0..despues.length - n) desde else despues.length - n
+		return CambioTexto.Escrito(despues.substring(a, a + n))
+	}
+
 	/** La palabra que se acaba de terminar al escribir [despues] con el cursor en [cursor], para el eco por palabras. */
 	fun palabraTerminada(despues: String, cursor: Int): String? {
 		if (cursor <= 0 || cursor > despues.length) return null
