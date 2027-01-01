@@ -508,7 +508,23 @@ class ServicioTiresias : AccessibilityService() {
 	/** Si ahora se recorre también lo que la app de delante esconde a los lectores. */
 	@Volatile private var viendoEscondido = false
 
-	private fun quiereVerEscondido(): Boolean = runCatching { lector?.perfiles?.verEscondido(paqueteActual) }.getOrNull() == true
+	private fun quiereVerEscondido(): Boolean = runCatching {
+		escondidoAhora?.takeIf { it.first == paqueteActual }?.second ?: lector?.perfiles?.verEscondido(paqueteActual)
+	}.getOrNull() == true
+
+	/** Lo pedido con la acción «Mostrar u ocultar lo que la app esconde», y en qué app: manda sobre su perfil hasta salir de ella. */
+	@Volatile private var escondidoAhora: Pair<String, Boolean>? = null
+
+	/** Muestra lo que la app de delante esconde a los lectores, o deja de mostrarlo, sin tocar su perfil. */
+	fun alternarEscondido(): Boolean {
+		val l = lector ?: return false
+		val app = paqueteActual ?: return false
+		val ver = !quiereVerEscondido()
+		escondidoAhora = app to ver
+		revisarEscondido()
+		l.decir(if (ver) R.string.escondido_visible else R.string.escondido_normal)
+		return true
+	}
 
 	/** Al cambiar de app, o su perfil: se pide a Android lo que esconde, o se deja de pedir, y se olvida lo ya mirado. */
 	private fun revisarEscondido() {
@@ -600,6 +616,8 @@ class ServicioTiresias : AccessibilityService() {
 					// La persiana o el panel de volumen encima de una app: al cerrarse hay que volver a lo de esa app
 					appBajoSistema = if (paquete == SISTEMA) (if (paqueteActual != SISTEMA) paqueteActual else appBajoSistema) else null
 					paqueteActual = paquete
+					// Otra app de verdad (no la persiana): lo pedido para la de antes se acaba
+					if (paquete != SISTEMA && escondidoAhora?.first != paquete) escondidoAhora = null
 					revisarAgitar()
 					l.gestos.alCambiarApp(paquete)
 					l.perfiles.alCambiarApp(paquete)
