@@ -848,6 +848,8 @@ class Lector(val servicio: AccessibilityService, val voz: Voz, val sonidos: Soni
 	private var inicioRacha = 0L
 	/** Los toques del usuario y los «encima de» desde que arrancó el servicio (para el registro técnico). */
 	private var toquesTotales = 0L
+	/** Los toques del usuario hasta ahora (no los gestos que manda Tiresias): para parar algo al tocar la pantalla. */
+	val toquesDelUsuario: Long get() = toquesTotales
 	private var exploracionesTotales = 0L
 
 	/** Lo que hace el servicio cuando la exploración táctil se ha atascado (reiniciarla). */
